@@ -5,5 +5,5 @@ compatibility_date = "2026-11-27"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "douyinlite-db"
-database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+database_name = "douyinlite-db-apac"
+database_id = "ddd44f07-f32b-44e1-9a54-c3abd6df1012"
