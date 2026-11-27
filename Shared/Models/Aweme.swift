@@ -1,12 +1,8 @@
+
 import Foundation
 
-/// 单条作品模型，对应 APK 静态分析中的 `feed/model/Aweme`。
-///
-/// 合规说明：本模型仅用于在**已获得官方授权、由自有后端转发**的前提下解析数据。
-/// 客户端不直连第三方私有接口，不携带 Cookie / 签名 / 设备标识。
+/// 作品数据模型，兼容驼峰与下划线 JSON 字段。
 struct Aweme: Decodable, Equatable, Hashable {
-    /// 作品 ID。APK 内客户端字段名为 `aid`；其服务端原始 JSON key 静态未最终确认，
-    /// 这里兼容 `aid` 与 `aweme_id` 两种命名。
     let aid: String?
     let desc: String?
     let author: User?
@@ -18,26 +14,46 @@ struct Aweme: Decodable, Equatable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case aid
-        case awemeId
-        case desc
-        case author
-        case video
+        case awemeId = "aweme_id"
+        case desc, author, video
         case shareUrl
+        case shareUrlSnake = "share_url"
         case createTime
+        case createTimeSnake = "create_time"
         case awemeType
+        case awemeTypeSnake = "aweme_type"
         case isAd
+        case isAdSnake = "is_ad"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.aid = try c.decodeIfPresent(String.self, forKey: .aid)
-            ?? c.decodeIfPresent(String.self, forKey: .awemeId)
+
+        self.aid = Self.decodeID(c, .aid)
+            ?? Self.decodeID(c, .awemeId)
         self.desc = try c.decodeIfPresent(String.self, forKey: .desc)
         self.author = try c.decodeIfPresent(User.self, forKey: .author)
         self.video = try c.decodeIfPresent(Video.self, forKey: .video)
         self.shareUrl = try c.decodeIfPresent(String.self, forKey: .shareUrl)
+            ?? c.decodeIfPresent(String.self, forKey: .shareUrlSnake)
         self.createTime = try c.decodeIfPresent(Int.self, forKey: .createTime)
+            ?? c.decodeIfPresent(Int.self, forKey: .createTimeSnake)
         self.awemeType = try c.decodeIfPresent(Int.self, forKey: .awemeType)
+            ?? c.decodeIfPresent(Int.self, forKey: .awemeTypeSnake)
         self.isAd = try c.decodeIfPresent(Bool.self, forKey: .isAd)
+            ?? c.decodeIfPresent(Bool.self, forKey: .isAdSnake)
+    }
+
+    private static func decodeID(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        _ key: CodingKeys
+    ) -> String? {
+        if let value = try? container.decode(String.self, forKey: key) {
+            return value
+        }
+        if let value = try? container.decode(Int64.self, forKey: key) {
+            return String(value)
+        }
+        return nil
     }
 }
