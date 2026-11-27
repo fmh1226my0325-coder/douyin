@@ -1,0 +1,13 @@
+# XcodeGen 生成产物
+DouyinLite.xcodeproj/
+*.xcodeproj/
+
+# 构建产物
+DerivedData/
+*.xcarchive/
+*.ipa
+*.app/
+*.build/
+
+# 系统
+.DS_Store
