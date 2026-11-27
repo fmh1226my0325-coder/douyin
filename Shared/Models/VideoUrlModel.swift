@@ -1,8 +1,7 @@
+
 import Foundation
 
-/// 播放地址模型，对应 APK 静态分析中的 `feed/model/VideoUrlModel`（继承 `UrlModel`）。
-///
-/// 可播放 URL 位于 `urlList: [String]`；`ratio` 为清晰度档位，`sourceId` 为资源标识。
+/// 视频播放地址模型，兼容驼峰与下划线字段。
 struct VideoUrlModel: Decodable, Equatable, Hashable {
     let uri: String?
     let urlList: [String]?
@@ -13,22 +12,36 @@ struct VideoUrlModel: Decodable, Equatable, Hashable {
     let vr: Bool?
 
     var firstURL: URL? {
-        guard let raw = urlList?.first(where: { URL(string: $0) != nil }) else { return nil }
+        guard let raw = urlList?.first(where: {
+            guard let url = URL(string: $0) else { return false }
+            return url.scheme == "https" || url.scheme == "http"
+        }) else {
+            return nil
+        }
         return URL(string: raw)
     }
 
-    enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, CodingKey {
         case uri
         case urlList
+        case urlListSnake = "url_list"
         case width
         case height
         case ratio
         case sourceId
+        case sourceIdSnake = "source_id"
         case vr
     }
 
-    init(uri: String?, urlList: [String]?, width: Int?, height: Int?,
-         ratio: String?, sourceId: String?, vr: Bool?) {
+    init(
+        uri: String?,
+        urlList: [String]?,
+        width: Int?,
+        height: Int?,
+        ratio: String?,
+        sourceId: String?,
+        vr: Bool?
+    ) {
         self.uri = uri
         self.urlList = urlList
         self.width = width
@@ -40,22 +53,16 @@ struct VideoUrlModel: Decodable, Equatable, Hashable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+
         self.uri = try c.decodeIfPresent(String.self, forKey: .uri)
         self.width = try c.decodeIfPresent(Int.self, forKey: .width)
         self.height = try c.decodeIfPresent(Int.self, forKey: .height)
         self.ratio = try c.decodeIfPresent(String.self, forKey: .ratio)
         self.sourceId = try c.decodeIfPresent(String.self, forKey: .sourceId)
+            ?? c.decodeIfPresent(String.self, forKey: .sourceIdSnake)
         self.vr = try c.decodeIfPresent(Bool.self, forKey: .vr)
 
-        if let list = try c.decodeIfPresent([String].self, forKey: .urlList) {
-            self.urlList = list
-        } else {
-            let snake = try decoder.container(keyedBy: SnakeKeys.self)
-            self.urlList = try snake.decodeIfPresent([String].self, forKey: .urlList)
-        }
-    }
-
-    private enum SnakeKeys: String, CodingKey {
-        case urlList = "url_list"
+        self.urlList = try c.decodeIfPresent([String].self, forKey: .urlList)
+            ?? c.decodeIfPresent([String].self, forKey: .urlListSnake)
     }
 }
