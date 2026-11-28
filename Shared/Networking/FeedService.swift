@@ -28,10 +28,12 @@ final class AuthorizedBackendFeedService: FeedServicing {
         )
 
         let items = response.videos.map { $0.toItem() }
+            + response.awemeItems.map { $0.toItem() }
+
         return PagedResult(
             items: items,
             nextCursor: response.nextCursor,
-            hasMore: response.nextCursor != nil
+            hasMore: response.hasMore
         )
     }
 }
