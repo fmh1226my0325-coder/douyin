@@ -1,14 +1,17 @@
+
 import Foundation
 
-/// 全局配置。
+/// 全局应用配置。
 ///
-/// 接入已授权后端时，把 `backendBaseURL` 填为自有后端域名（HTTPS）。
-/// 保持 nil 时，App 使用本地公开示例目录做离线演示，不会直连任何第三方私有接口。
+/// iPhone 和 Apple Watch 共用同一个授权后端地址。
+/// 后端仅提供已获授权、允许在本 App 中播放的视频数据。
 enum AppConfiguration {
-    /// 自有授权后端基础地址，例如 `https://api.your-backend.example`。
-    /// 暂未获得授权前保持 nil。
-    static let backendBaseURL: URL? = nil
 
-    /// 每页条数。
+    /// Cloudflare Worker API 基础地址。
+    static let backendBaseURL: URL? = URL(
+        string: "https://douyinlite-api.fmh1226my0325.workers.dev"
+    )
+
+    /// 每页加载的视频数量。
     static let pageSize: Int = 8
 }
