@@ -13,5 +13,5 @@ enum AppConfiguration {
     )
 
     /// 每页加载的视频数量。
-    static let pageSize: Int = 8
+    static let pageSize: Int = 
 }
