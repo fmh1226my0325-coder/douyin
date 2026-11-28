@@ -1,20 +1,15 @@
+
 import Foundation
 
-// MARK: - 展示模型（App 内统一使用）
-
-/// 列表与播放层统一使用的展示模型。
-/// 数据源可以是已授权后端、官方开放平台，或本地公开示例目录。
 struct VideoItem: Identifiable, Hashable {
     let id: String
     let title: String
     let creator: String
     let creatorID: String?
     let signature: String?
-    /// 可播放媒体地址。仅当平台/权利人明确授权在本 App 内播放时才存在；否则为 nil。
     let streamURL: URL?
     let coverURL: URL?
     let avatarURL: URL?
-    /// 对外的作品页面链接，仅用于跳转网页，绝不交给 AVPlayer。
     let shareURL: URL?
     let attribution: String?
 
@@ -27,39 +22,73 @@ struct VideoItem: Identifiable, Hashable {
     }
 }
 
-/// 分页结果包装。
 struct PagedResult<Element> {
     let items: [Element]
     let nextCursor: String?
     let hasMore: Bool
 }
 
-// MARK: - 已授权后端响应契约（DTO）
-
-/// 授权后端 Feed 响应。契约见 `API_CONTRACT.md`。
-/// 后端只应返回已授权可分发的数据；`video_url` 缺失时 App 不做地址猜测。
+/// 同时支持标准化授权后端响应和 aweme_list 响应。
 struct FeedResponse: Decodable {
     let videos: [VideoDTO]
-    var nextCursor: String?
+    let awemeItems: [Aweme]
+    let nextCursor: String?
+    let hasMore: Bool
 
-    enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, CodingKey {
         case videos
+        case awemeList = "aweme_list"
         case nextCursor
+        case nextCursorSnake = "next_cursor"
+        case maxCursor = "max_cursor"
+        case hasMore = "has_more"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.videos = try c.decodeIfPresent([VideoDTO].self, forKey: .videos) ?? []
-        if let cursor = try c.decodeIfPresent(String.self, forKey: .nextCursor) {
-            self.nextCursor = cursor
+
+        videos = try c.decodeIfPresent([VideoDTO].self, forKey: .videos) ?? []
+        awemeItems = try c.decodeIfPresent([Aweme].self, forKey: .awemeList) ?? []
+
+        let explicitCursor = try c.decodeIfPresent(String.self, forKey: .nextCursor)
+            ?? c.decodeIfPresent(String.self, forKey: .nextCursorSnake)
+
+        let more = Self.decodeBool(c, forKey: .hasMore)
+        hasMore = more ?? (explicitCursor != nil)
+
+        if let explicitCursor, !explicitCursor.isEmpty {
+            nextCursor = explicitCursor
+        } else if hasMore {
+            nextCursor = Self.decodeStringOrInteger(c, forKey: .maxCursor)
         } else {
-            let snake = try decoder.container(keyedBy: SnakeKeys.self)
-            self.nextCursor = try snake.decodeIfPresent(String.self, forKey: .nextCursor)
+            nextCursor = nil
         }
     }
 
-    private enum SnakeKeys: String, CodingKey {
-        case nextCursor = "next_cursor"
+    private static func decodeBool(
+        _ c: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> Bool? {
+        if let value = try? c.decode(Bool.self, forKey: key) {
+            return value
+        }
+        if let value = try? c.decode(Int.self, forKey: key) {
+            return value == 1
+        }
+        return nil
+    }
+
+    private static func decodeStringOrInteger(
+        _ c: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> String? {
+        if let value = try? c.decode(String.self, forKey: key) {
+            return value.isEmpty ? nil : value
+        }
+        if let value = try? c.decode(Int64.self, forKey: key) {
+            return String(value)
+        }
+        return nil
     }
 }
 
@@ -75,36 +104,29 @@ struct VideoDTO: Decodable {
     var avatarURL: String?
 
     enum CodingKeys: String, CodingKey {
-        case id
-        case title
-        case author
-        case authorID
-        case signature
-        case videoURL
-        case shareURL
-        case coverURL
-        case avatarURL
+        case id, title, author, authorID, signature
+        case videoURL, shareURL, coverURL, avatarURL
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
-        self.title = try c.decodeIfPresent(String.self, forKey: .title)
-        self.author = try c.decodeIfPresent(String.self, forKey: .author)
-        self.authorID = try c.decodeIfPresent(String.self, forKey: .authorID)
-        self.signature = try c.decodeIfPresent(String.self, forKey: .signature)
-        self.videoURL = try c.decodeIfPresent(String.self, forKey: .videoURL)
-        self.shareURL = try c.decodeIfPresent(String.self, forKey: .shareURL)
-        self.coverURL = try c.decodeIfPresent(String.self, forKey: .coverURL)
-        self.avatarURL = try c.decodeIfPresent(String.self, forKey: .avatarURL)
 
-        // 下划线命名容错。
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        author = try c.decodeIfPresent(String.self, forKey: .author)
+        authorID = try c.decodeIfPresent(String.self, forKey: .authorID)
+        signature = try c.decodeIfPresent(String.self, forKey: .signature)
+        videoURL = try c.decodeIfPresent(String.self, forKey: .videoURL)
+        shareURL = try c.decodeIfPresent(String.self, forKey: .shareURL)
+        coverURL = try c.decodeIfPresent(String.self, forKey: .coverURL)
+        avatarURL = try c.decodeIfPresent(String.self, forKey: .avatarURL)
+
         let snake = try decoder.container(keyedBy: SnakeKeys.self)
-        if self.authorID == nil { self.authorID = try snake.decodeIfPresent(String.self, forKey: .authorID) }
-        if self.videoURL == nil { self.videoURL = try snake.decodeIfPresent(String.self, forKey: .videoURL) }
-        if self.shareURL == nil { self.shareURL = try snake.decodeIfPresent(String.self, forKey: .shareURL) }
-        if self.coverURL == nil { self.coverURL = try snake.decodeIfPresent(String.self, forKey: .coverURL) }
-        if self.avatarURL == nil { self.avatarURL = try snake.decodeIfPresent(String.self, forKey: .avatarURL) }
+        if authorID == nil { authorID = try snake.decodeIfPresent(String.self, forKey: .authorID) }
+        if videoURL == nil { videoURL = try snake.decodeIfPresent(String.self, forKey: .videoURL) }
+        if shareURL == nil { shareURL = try snake.decodeIfPresent(String.self, forKey: .shareURL) }
+        if coverURL == nil { coverURL = try snake.decodeIfPresent(String.self, forKey: .coverURL) }
+        if avatarURL == nil { avatarURL = try snake.decodeIfPresent(String.self, forKey: .avatarURL) }
     }
 
     private enum SnakeKeys: String, CodingKey {
@@ -122,34 +144,52 @@ struct VideoDTO: Decodable {
             creator: author ?? "未知作者",
             creatorID: authorID,
             signature: signature,
-            streamURL: videoURL.flatMap(URL.init(string:)),
-            coverURL: coverURL.flatMap(URL.init(string:)),
-            avatarURL: avatarURL.flatMap(URL.init(string:)),
-            shareURL: shareURL.flatMap(URL.init(string:)),
+            streamURL: Self.httpsURL(videoURL),
+            coverURL: Self.httpURL(coverURL),
+            avatarURL: Self.httpURL(avatarURL),
+            shareURL: Self.httpURL(shareURL),
             attribution: nil
         )
     }
+
+    private static func httpsURL(_ raw: String?) -> URL? {
+        guard let raw, let url = URL(string: raw),
+              url.scheme?.lowercased() == "https" else { return nil }
+        return url
+    }
+
+    private static func httpURL(_ raw: String?) -> URL? {
+        guard let raw, let url = URL(string: raw),
+              ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
+            return nil
+        }
+        return url
+    }
 }
 
-// MARK: - 私有/官方接口模型 → 展示模型映射（授权后预留）
-
 extension Aweme {
-    /// 将 APK 分析结构映射为展示模型。仅在数据来源已授权时调用。
+    /// 仅用于已授权数据源。
     func toItem() -> VideoItem {
         let cover = video?.preferredCover?.firstURL
         let stream = video?.playAddr?.firstURL
         let avatar = author?.preferredAvatar?.firstURL
+
         return VideoItem(
             id: aid ?? UUID().uuidString,
             title: desc ?? "未命名作品",
             creator: author?.displayName ?? "未知作者",
             creatorID: author?.uid,
             signature: author?.signature,
-            streamURL: stream,
+            streamURL: Self.httpsURL(stream),
             coverURL: cover,
             avatarURL: avatar,
             shareURL: shareUrl.flatMap(URL.init(string:)),
             attribution: nil
         )
+    }
+
+    private static func httpsURL(_ url: URL?) -> URL? {
+        guard let url, url.scheme?.lowercased() == "https" else { return nil }
+        return url
     }
 }
